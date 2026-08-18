@@ -11805,9 +11805,8 @@ function wgn:BuildDefaultMenu()
                                     position = MenuPosition
                                 })
                                 print("Set Menu Position Y to: " .. value)
-                            end
-},
-
+                            end  -- ✅ الفاصلة هنا
+                        },  -- ✅ فاصلة بعد إغلاق الجدول
 }
 },
 }
