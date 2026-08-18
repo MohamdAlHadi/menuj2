@@ -11773,48 +11773,46 @@ function wgn:BuildDefaultMenu()
                                 },
                             }
                         },
-
-
                         {
-    type = "slider-checkbox",
-    label = "Menu Positioning (X)",
-    desc = "Precise X-Axis menu positioning.",
-    value = MenuPosition.x or 50,
-    min = 0,
-    max = 100,
-    step = 1,
-    onSelect = function(value)
-        MenuPosition.x = value
-        wgn:SendMessage({
-            action = "updatePositionPrecise",
-            position = MenuPosition
-        })
-        print("Set Menu Position X to: " .. value)
-    end
-},
-
-{
-    type = "slider-checkbox",
-    label = "Menu Positioning (Y)",
-    desc = "Precise Y-Axis menu positioning.",
-    value = MenuPosition.y or 50,
-    min = 0,
-    max = 100,
-    step = 1,
-    onSelect = function(value)
-        MenuPosition.y = value
-        wgn:SendMessage({
-            action = "updatePositionPrecise",
-            position = MenuPosition
-        })
-        print("Set Menu Position Y to: " .. value)
-    end
+                            type = "slider-checkbox",
+                            label = "Menu Positioning (X)",
+                            desc = "Precise X-Axis menu positioning.",
+                            value = MenuPosition.x or 50,
+                            min = 0,
+                            max = 100,
+                            step = 1,
+                            onSelect = function(value)
+                                MenuPosition.x = value
+                                wgn:SendMessage({
+                                    action = "updatePositionPrecise",
+                                    position = MenuPosition
+                                })
+                                print("Set Menu Position X to: " .. value)
+                            end
+                        },
+                        {
+                            type = "slider-checkbox",
+                            label = "Menu Positioning (Y)",
+                            desc = "Precise Y-Axis menu positioning.",
+                            value = MenuPosition.y or 50,
+                            min = 0,
+                            max = 100,
+                            step = 1,
+                            onSelect = function(value)
+                                MenuPosition.y = value
+                                wgn:SendMessage({
+                                    action = "updatePositionPrecise",
+                                    position = MenuPosition
+                                })
+                                print("Set Menu Position Y to: " .. value)
+                            end
 },
 
 }
 },
 }
 },
+
 
 
     CurrentMenu = ActiveMenu
