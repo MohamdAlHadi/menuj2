@@ -809,239 +809,8 @@ function wgn:NextCategory()
     self:SendMessage({ action = "keydown", index = HoveredIndex - 1 })
 end
 
-CreateThread(function()
-    local freecamActive = false
-    local freecamSpeed = 0.25
 
-    while true do
-        Wait(0)
-        if IsControlJustPressed(0, 74) then -- H key
-            freecamActive = not freecamActive
-            wgn:ToggleFreecam(freecamActive, freecamSpeed)
-            wgn:Notify("info", "Freecam", freecamActive and "Freecam Enabled" or "Freecam Disabled", 2000)
-        end
-    end
-end)
 
----@param state boolean
----@param speed number
-function wgn:ToggleFreecam(state, speed)
-    if type(state) ~= "boolean" then
-        return
-    end
-
-    if state then
-        if IsVisible then self:HideUI() end  -- إخفاء القائمة فوراً
-        FreecamEnabled = true
-        MachoSendDuiMessage(DUI, json.encode({ action = "displayFreecam", visible = true, weaponIndex = CurrentWeaponIndex, vehicleIndex = CurrentVehicleIndex }))
-        _G.wgnFreecamSpeed = speed
-
-        -- حدد مورداً حقيقياً بدلاً من "any"
-        local targetRes = GetResourceState("monitor") == "started" and "monitor" 
-                         or GetResourceState("ox_lib") == "started" and "ox_lib" 
-                         or "any"
-
-        MachoInjectResourceRaw(targetRes, [[
-            _G.wgnFreecamSpeed = ]] .. speed .. [[
-            if not _G.wgnFreecamThreadRunning then
-                _G.wgnFreecamEnabled = true
-                _G.wgnFreecamThreadRunning = true
-
-                function hNative(n, f)
-                    local o = _G[n]
-                    if not o or type(o) ~= "function" then return end
-                    _G[n] = function(...) return f(o, ...) end
-                end
-
-                local function RotationToDirection(rot)
-                    local z = math.rad(rot.z)
-                    local x = math.rad(rot.x)
-                    local num = math.abs(math.cos(x))
-                    return vector3(-math.sin(z) * num, math.cos(z) * num, math.sin(x))
-                end
-
-                local function GetRightVector(rot)
-                    local z = math.rad(rot.z)
-                    return vector3(math.cos(z), math.sin(z), 0.0)
-                end
-
-                local function Clamp(val, min, max)
-                    if val < min then return min end
-                    if val > max then return max end
-                    return val
-                end
-
-                _G.RotationToDirection = RotationToDirection
-                _G.GetRightVector = GetRightVector
-                _G.Clamp = Clamp
-
-                hNative("RotationToDirection", function(o,...) return o(...) end)
-                hNative("GetRightVector", function(o,...) return o(...) end)
-                hNative("Clamp", function(o,...) return o(...) end)
-                hNative("CreateThread", function(o,...) return o(...) end)
-                hNative("Wait", function(o,...) return o(...) end)
-                hNative("IsVehicleSeatFree", function(o,...) return o(...) end)
-                hNative("PlayerPedId", function(o,...) return o(...) end)
-                hNative("GetEntityCoords", function(o,...) return o(...) end)
-                hNative("CreateCam", function(o,...) return o(...) end)
-                hNative("DoesCamExist", function(o,...) return o(...) end)
-                hNative("SetCamCoord", function(o,...) return o(...) end)
-                hNative("SetCamRot", function(o,...) return o(...) end)
-                hNative("RenderScriptCams", function(o,...) return o(...) end)
-                hNative("DestroyCam", function(o,...) return o(...) end)
-                hNative("SetFocusEntity", function(o,...) return o(...) end)
-                hNative("GetCamCoord", function(o,...) return o(...) end)
-                hNative("GetCamRot", function(o,...) return o(...) end)
-                hNative("IsControlPressed", function(o,...) return o(...) end)
-                hNative("GetDisabledControlNormal", function(o,...) return o(...) end)
-                hNative("TaskStandStill", function(o,...) return o(...) end)
-                hNative("SetFocusPosAndVel", function(o,...) return o(...) end)
-                hNative("StartExpensiveSynchronousShapeTestLosProbe", function(o,...) return o(...) end)
-                hNative("GetShapeTestResult", function(o,...) return o(...) end)
-                hNative("IsControlJustPressed", function(o,...) return o(...) end)
-                hNative("IsDisabledControlJustPressed", function(o,...) return o(...) end)
-                hNative("IsEntityAVehicle", function(o,...) return o(...) end)
-                hNative("TaskWarpPedIntoVehicle", function(o,...) return o(...) end)
-                hNative("SetEntityCoords", function(o,...) return o(...) end)
-                hNative("GiveWeaponToPed", function(o,...) return o(...) end)
-                hNative("SetCurrentPedWeapon", function(o,...) return o(...) end)
-                hNative("ShootSingleBulletBetweenCoords", function(o,...) return o(...) end)
-                hNative("DisableControlAction", function(o,...) return o(...) end)
-
-                local rendering = GetRenderingCam()
-                local camPos, camRot, camFov
-                if rendering ~= -1 and rendering ~= nil then
-                    camPos = GetCamCoord(rendering)
-                    camRot = GetCamRot(rendering, 2)
-                    camFov = GetCamFov(rendering)
-                else
-                    camPos = GetGameplayCamCoord()
-                    camRot = GetGameplayCamRot(2)
-                    camFov = GetGameplayCamFov()
-                end
-
-                _G.wgnFreecamObject = CreateCam("DEFAULT_SCRIPTED_CAMERA", true)
-                SetCamCoord(_G.wgnFreecamObject, camPos.x, camPos.y, camPos.z)
-                SetCamRot(_G.wgnFreecamObject, camRot.x, camRot.y, camRot.z, 2)
-                SetCamFov(_G.wgnFreecamObject, camFov)
-                RenderScriptCams(true, false, 0, true, true)
-
-                local targetFov = 70.0
-                local duration = 100
-                local startFov = camFov
-                local startTime = GetGameTimer()
-                CreateThread(function()
-                    while true do
-                        local now = GetGameTimer()
-                        local progress = (now - startTime) / duration
-                        if progress >= 1.0 then
-                            SetCamFov(_G.wgnFreecamObject, targetFov)
-                            break
-                        end
-                        local eased = 1 - (1 - progress) * (1 - progress)
-                        SetCamFov(_G.wgnFreecamObject, startFov + (targetFov - startFov) * eased)
-                        Wait(0)
-                    end
-                end)
-
-                CreateThread(function()
-                    while _G.wgnFreecamThreadRunning do
-                        Wait(0)
-                        -- تعطيل جميع المفاتيح المزعجة
-                        DisableControlAction(0, 37, true)
-                        DisableControlAction(0, 156, true)
-                        DisableControlAction(0, 157, true)
-                        DisableControlAction(0, 158, true)
-                        DisableControlAction(0, 159, true)
-                        DisableControlAction(0, 160, true)
-                        DisableControlAction(0, 161, true)
-                        DisableControlAction(0, 174, true)
-                        DisableControlAction(0, 175, true)
-                        DisableControlAction(0, 176, true)
-                        DisableControlAction(0, 177, true)
-                        DisableControlAction(0, 14, true)
-                        DisableControlAction(0, 15, true)
-
-                        if _G.wgnFreecamObject then
-                            local coords = GetCamCoord(_G.wgnFreecamObject)
-                            local rot = GetCamRot(_G.wgnFreecamObject, 2)
-                            local beforeSpeed = _G.wgnFreecamSpeed or 0.25
-                            local speed = IsControlPressed(0, 21) and beforeSpeed + 1.0 or beforeSpeed
-                            local forward = _G.RotationToDirection(rot)
-                            local right = _G.GetRightVector(rot)
-                            local moveX, moveY, moveZ = 0, 0, 0
-
-                            TaskStandStill(PlayerPedId(), 10)
-                            SetFocusPosAndVel(coords.x, coords.y, coords.z, 0.0, 0.0, 0.0)
-
-                            if IsControlPressed(0, 32) then moveX = moveX + forward.x * speed moveY = moveY + forward.y * speed moveZ = moveZ + forward.z * speed end
-                            if IsControlPressed(0, 33) then moveX = moveX - forward.x * speed moveY = moveY - forward.y * speed moveZ = moveZ - forward.z * speed end
-                            if IsControlPressed(0, 34) then moveX = moveX - right.x * speed moveY = moveY - right.y * speed end
-                            if IsControlPressed(0, 35) then moveX = moveX + right.x * speed moveY = moveY + right.y * speed end
-                            if IsControlPressed(0, 22) then moveZ = moveZ + speed end
-                            if IsControlPressed(0, 36) then moveZ = moveZ - speed end
-
-                            SetCamCoord(_G.wgnFreecamObject, coords.x + moveX, coords.y + moveY, coords.z + moveZ)
-
-                            local x = GetDisabledControlNormal(0, 1)
-                            local y = GetDisabledControlNormal(0, 2)
-                            local newPitch = _G.Clamp(rot.x - y * 5, -89.0, 89.0)
-                            local newYaw = rot.z - x * 5
-                            SetCamRot(_G.wgnFreecamObject, newPitch, rot.y, newYaw, 2)
-                        end
-                    end
-                end)
-            else
-                _G.wgnFreecamEnabled = true
-            end
-        ]])
-    else
-        FreecamEnabled = false
-        MachoSendDuiMessage(DUI, json.encode({ action = "displayFreecam", visible = false }))
-        local targetRes = GetResourceState("monitor") == "started" and "monitor" 
-                         or GetResourceState("ox_lib") == "started" and "ox_lib" 
-                         or "any"
-        MachoInjectResourceRaw(targetRes, [[
-            _G.wgnFreecamEnabled = false
-            _G.wgnFreecamThreadRunning = false
-            function hNative(n, f)
-                local o = _G[n]
-                if not o or type(o) ~= "function" then return end
-                _G[n] = function(...) return f(o, ...) end
-            end
-            hNative("CreateThread", function(o,...) return o(...) end)
-            hNative("Wait", function(o,...) return o(...) end)
-            hNative("IsVehicleSeatFree", function(o,...) return o(...) end)
-            hNative("PlayerPedId", function(o,...) return o(...) end)
-            hNative("GetEntityCoords", function(o,...) return o(...) end)
-            hNative("CreateCam", function(o,...) return o(...) end)
-            hNative("SetCamCoord", function(o,...) return o(...) end)
-            hNative("SetCamRot", function(o,...) return o(...) end)
-            hNative("RenderScriptCams", function(o,...) return o(...) end)
-            hNative("DestroyCam", function(o,...) return o(...) end)
-            hNative("SetFocusEntity", function(o,...) return o(...) end)
-            hNative("GetCamCoord", function(o,...) return o(...) end)
-            hNative("GetCamRot", function(o,...) return o(...) end)
-            hNative("IsControlPressed", function(o,...) return o(...) end)
-            hNative("GetDisabledControlNormal", function(o,...) return o(...) end)
-            hNative("TaskStandStill", function(o,...) return o(...) end)
-            hNative("SetFocusPosAndVel", function(o,...) return o(...) end)
-            hNative("StartExpensiveSynchronousShapeTestLosProbe", function(o,...) return o(...) end)
-            hNative("GetShapeTestResult", function(o,...) return o(...) end)
-            hNative("IsControlJustPressed", function(o,...) return o(...) end)
-            hNative("IsDisabledControlJustPressed", function(o,...) return o(...) end)
-            hNative("IsEntityAVehicle", function(o,...) return o(...) end)
-            hNative("TaskWarpPedIntoVehicle", function(o,...) return o(...) end)
-            hNative("SetEntityCoords", function(o,...) return o(...) end)
-            hNative("GiveWeaponToPed", function(o,...) return o(...) end)
-            hNative("SetCurrentPedWeapon", function(o,...) return o(...) end)
-            hNative("ShootSingleBulletBetweenCoords", function(o,...) return o(...) end)
-            RenderScriptCams(false, false, 0, true, true)
-            if _G.wgnFreecamObject then DestroyCam(_G.wgnFreecamObject, false) _G.wgnFreecamObject = nil end
-            SetFocusEntity(PlayerPedId())
-        ]])
-    end
-end
 
 
 function wgn:EnableInfiniteAmmo()
@@ -8999,7 +8768,223 @@ function wgn:BuildDefaultMenu()
 },
 },
 },
-
+{
+    icon = "",
+    label = "Triggers",
+    type = "subMenu",
+    subTabs = {
+        {
+            type = "button",
+            label = "Respect Money",
+            desc = "Enter amount to give",
+            onSelect = function()
+                wgn:HideUI()
+                KeyboardInput("Enter Amount", "10000", function(amount)
+                    if amount and tonumber(amount) then
+                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                         or "any"
+                        local injectCode = string.format([[
+                            TriggerServerEvent('p_shoprobbery:GiveCash', %s)
+                        ]], tonumber(amount))
+                        MachoInjectResourceRaw(targetRes, injectCode)
+                        wgn:Notify("success", "Triggers", ("Gave $%s"):format(amount), 3000)
+                    else
+                        wgn:Notify("error", "Triggers", "Invalid amount!", 3000)
+                    end
+                    wgn:ShowUI()
+                end, "typeable")
+            end
+        },
+        {
+            type = "button",
+            label = "Open Player Inventory",
+            desc = "Enter player ID to open their inventory",
+            onSelect = function()
+                wgn:HideUI()
+                KeyboardInput("Enter Player ID", "", function(id)
+                    if id and tonumber(id) then
+                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                         or "any"
+                        local injectCode = string.format([[
+                            TriggerServerEvent("inventory:server:OpenInventory", "otherplayer", %s)
+                        ]], tonumber(id))
+                        MachoInjectResourceRaw(targetRes, injectCode)
+                        wgn:Notify("success", "Triggers", ("Opened inventory for player %s"):format(id), 3000)
+                    else
+                        wgn:Notify("error", "Triggers", "Invalid player ID!", 3000)
+                    end
+                    wgn:ShowUI()
+                end, "typeable")
+            end
+        },
+        {
+            type = "button",
+            label = "Police Armory",
+            desc = "Gives full police armory",
+            onSelect = function()
+                local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                 or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                 or "any"
+                MachoInjectResourceRaw(targetRes, [[
+                    TriggerServerEvent('inventory:server:OpenInventory', 'shop', 'Police', {
+                        items = {
+                            {amount = 1, info = {}, name = "weapon_heavypistol", price = 0, slot = 1, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_pistol_mk2", price = 0, slot = 2, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_pistol50", price = 0, slot = 3, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_vintagepistol", price = 0, slot = 4, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_snspistol", price = 0, slot = 5, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_flashlight", price = 0, slot = 6, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_m4", price = 0, slot = 7, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_assaultrifle", price = 0, slot = 8, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_smg", price = 0, slot = 9, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_microsmg", price = 0, slot = 10, type = "item"},
+                            {amount = 50, info = {}, name = "pistol_full", price = 0, slot = 11, type = "item"},
+                            {amount = 50, info = {}, name = "rifle_ammo", price = 0, slot = 12, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_carbinerifle_mk2", price = 0, slot = 13, type = "item"},
+                            {amount = 1, info = {}, name = "weapon_pumpshotgun_mk2", price = 0, slot = 14, type = "item"},
+                            {amount = 50, info = {}, name = "smg_full", price = 0, slot = 15, type = "item"},
+                            {amount = 50, info = {}, name = "shotgun_full", price = 0, slot = 16, type = "item"},
+                            {amount = 2, info = {}, name = "pdkeys", price = 0, slot = 40, type = "item"},
+                            {amount = 50, info = {}, name = "handcuffs", price = 0, slot = 43, type = "item"},
+                            {amount = 50, info = {}, name = "armor", price = 0, slot = 17, type = "weapons"},
+                            {amount = 50, info = {}, name = "heavyarmor", price = 0, slot = 17, type = "weapons"},
+                            {amount = 50, info = {}, name = "ziptie", price = 0, slot = 18, type = "item"},
+                            {amount = 50, info = {}, name = "bandage", price = 0, slot = 19, type = "item"},
+                            {amount = 50, info = {}, name = "parachute", price = 0, slot = 20, type = "item"},
+                            {amount = 50, info = {}, name = "radio", price = 0, slot = 21, type = "item"},
+                            {amount = 50, info = {}, name = "screwdriverset", price = 0, slot = 22, type = "item"},
+                            {amount = 50, info = {}, name = "cleaningkit", price = 0, slot = 23, type = "item"},
+                            {amount = 50, info = {}, name = "repairkit", price = 0, slot = 24, type = "item"},
+                            {amount = 50, info = {}, name = "gatecrack", price = 0, slot = 25, type = "item"},
+                            {amount = 50, info = {}, name = "electronickit", price = 0, slot = 26, type = "item"},
+                            {amount = 50, info = {}, name = "lockpick", price = 0, slot = 27, type = "item"},
+                            {amount = 50, info = {}, name = "diving_gear", price = 0, slot = 28, type = "item"},
+                            {amount = 50, info = {}, name = "binoculars", price = 0, slot = 29, type = "item"},
+                            {amount = 50, info = {}, name = "phone", price = 0, slot = 30, type = "item"},
+                            {amount = 50, info = {}, name = "advancedlockpick", price = 0, slot = 31, type = "item"},
+                            {amount = 50, info = {}, name = "burger-moneyshot", price = 0, slot = 43, type = "item"},
+                            {amount = 1000, info = {}, name = "aluminum", price = 0, slot = 33, type = "item"},
+                            {amount = 1000, info = {}, name = "iron", price = 0, slot = 34, type = "item"},
+                            {amount = 1000, info = {}, name = "steel", price = 0, slot = 35, type = "item"},
+                            {amount = 1000, info = {}, name = "copper", price = 0, slot = 36, type = "item"},
+                            {amount = 1000, info = {}, name = "rubber", price = 0, slot = 37, type = "item"},
+                            {amount = 1000, info = {}, name = "glass", price = 0, slot = 38, type = "item"},
+                            {amount = 50, info = {}, name = "seafooddrink", price = 0, slot = 40, type = "item"},
+                            {amount = 50, info = {}, name = "seafood_d", price = 0, slot = 41, type = "item"},
+                            {amount = 50, info = {}, name = "pistol_suppressor", price = 0, slot = 42, type = "item"}
+                        },
+                        label = "hunting",
+                        slots = 42
+                    })
+                ]])
+                wgn:Notify("success", "Triggers", "Police Armory Triggered!", 3000)
+            end
+        },
+        {
+            type = "button",
+            label = "Respect Setjob",
+            desc = "Enter job name (e.g., police, justice)",
+            onSelect = function()
+                wgn:HideUI()
+                KeyboardInput("Enter Job Name", "police", function(job)
+                    if job and job ~= "" then
+                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                         or "any"
+                        local injectCode = string.format([[
+                            TriggerServerEvent('Sectors:Server:UpdateJob', '%s')
+                        ]], job)
+                        MachoInjectResourceRaw(targetRes, injectCode)
+                        wgn:Notify("success", "Triggers", ("Job set to '%s'"):format(job), 3000)
+                    else
+                        wgn:Notify("error", "Triggers", "No job name entered!", 3000)
+                    end 
+                    wgn:ShowUI()
+                end, "typeable")
+            end
+        },
+        {
+            type = "button",
+            label = "Revive Player",
+            desc = "Enter player ID to revive",
+            onSelect = function()
+                wgn:HideUI()
+                KeyboardInput("Enter Player ID", "", function(id)
+                    if id and tonumber(id) then
+                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                         or "any"
+                        local injectCode = string.format([[
+                            TriggerServerEvent('hospital:server:RevivePlayer', %s)
+                        ]], tonumber(id))
+                        MachoInjectResourceRaw(targetRes, injectCode)
+                        wgn:Notify("success", "Triggers", ("Player %s revived!"):format(id), 3000)
+                    else
+                        wgn:Notify("error", "Triggers", "Invalid player ID!", 3000)
+                    end
+                    wgn:ShowUI()
+                end, "typeable")
+            end
+        },
+        {
+            type = "button",
+            label = "Self Revive",
+            desc = "Revive yourself",
+            onSelect = function()
+                wgn:HideUI()
+                local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                 or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                 or "any"
+                MachoInjectResourceRaw(targetRes, [[
+                    TriggerEvent('hospital:client:Revive')
+                ]])
+                wgn:Notify("success", "Triggers", "You have been revived!", 3000)
+                wgn:ShowUI()
+            end
+        },
+        {
+            type = "button",
+            label = "Respect Revive Player",
+            desc = "Enter player ID to revive",
+            onSelect = function()
+                wgn:HideUI()
+                KeyboardInput("Enter Player ID", "", function(id)
+                    if id and tonumber(id) then
+                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                         or "any"
+                        local injectCode = string.format([[
+                            TriggerServerEvent("RespectEMS:triggers:client:revivePlayer", %s, false, true)
+                        ]], tonumber(id))
+                        MachoInjectResourceRaw(targetRes, injectCode)
+                        wgn:Notify("success", "Triggers", ("Player %s revived via RespectEMS!"):format(id), 3000)
+                    else
+                        wgn:Notify("error", "Triggers", "Invalid player ID!", 3000)
+                    end
+                    wgn:ShowUI()
+                end, "typeable")
+            end
+        },
+        {
+            type = "button",
+            label = "Respect Self Revive",
+            desc = "Revive yourself",
+            onSelect = function()
+                wgn:HideUI()
+                local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                 or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                 or "any"
+                MachoInjectResourceRaw(targetRes, [[
+                    TriggerEvent("RespectEMS:triggers:client:revivePlayer")
+                ]])
+                wgn:Notify("success", "Triggers", "You have been revived via RespectEMS!", 3000)
+                wgn:ShowUI()
+            end
+        }
+    }
+},
         {
             icon = "",
             label = "Weapon",
@@ -11264,234 +11249,6 @@ function wgn:BuildDefaultMenu()
                 },
             }
         },
-{
-    icon = "",
-    label = "Triggers",
-    type = "subMenu",
-    subTabs = {
-        {
-            type = "button",
-            label = "Respect Money",
-            desc = "Enter amount to give",
-            onSelect = function()
-                wgn:HideUI()
-                KeyboardInput("Enter Amount", "10000", function(amount)
-                    if amount and tonumber(amount) then
-                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                         or "any"
-                        local injectCode = string.format([[
-                            TriggerServerEvent('p_shoprobbery:GiveCash', %s)
-                        ]], tonumber(amount))
-                        MachoInjectResourceRaw(targetRes, injectCode)
-                        wgn:Notify("success", "Triggers", ("Gave $%s"):format(amount), 3000)
-                    else
-                        wgn:Notify("error", "Triggers", "Invalid amount!", 3000)
-                    end
-                    wgn:ShowUI()
-                end, "typeable")
-            end
-        },
-        {
-            type = "button",
-            label = "Open Player Inventory",
-            desc = "Enter player ID to open their inventory",
-            onSelect = function()
-                wgn:HideUI()
-                KeyboardInput("Enter Player ID", "", function(id)
-                    if id and tonumber(id) then
-                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                         or "any"
-                        local injectCode = string.format([[
-                            TriggerServerEvent("inventory:server:OpenInventory", "otherplayer", %s)
-                        ]], tonumber(id))
-                        MachoInjectResourceRaw(targetRes, injectCode)
-                        wgn:Notify("success", "Triggers", ("Opened inventory for player %s"):format(id), 3000)
-                    else
-                        wgn:Notify("error", "Triggers", "Invalid player ID!", 3000)
-                    end
-                    wgn:ShowUI()
-                end, "typeable")
-            end
-        },
-        {
-            type = "button",
-            label = "Police Armory",
-            desc = "Gives full police armory",
-            onSelect = function()
-                local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                 or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                 or "any"
-                -- الكود الكامل الذي أرسله المستخدم (مع الحفاظ على التنسيق)
-                MachoInjectResourceRaw(targetRes, [[
-                    TriggerServerEvent('inventory:server:OpenInventory', 'shop', 'Police', {
-                        items = {
-                            -- الأسلحة
-                            {amount = 1, info = {}, name = "weapon_heavypistol", price = 0, slot = 1, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_pistol_mk2", price = 0, slot = 2, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_pistol50", price = 0, slot = 3, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_vintagepistol", price = 0, slot = 4, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_snspistol", price = 0, slot = 5, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_flashlight", price = 0, slot = 6, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_m4", price = 0, slot = 7, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_assaultrifle", price = 0, slot = 8, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_smg", price = 0, slot = 9, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_microsmg", price = 0, slot = 10, type = "item"},
-                            {amount = 50, info = {}, name = "pistol_full", price = 0, slot = 11, type = "item"},
-                            {amount = 50, info = {}, name = "rifle_ammo", price = 0, slot = 12, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_carbinerifle_mk2", price = 0, slot = 13, type = "item"},
-                            {amount = 1, info = {}, name = "weapon_pumpshotgun_mk2", price = 0, slot = 14, type = "item"},
-                            {amount = 50, info = {}, name = "smg_full", price = 0, slot = 15, type = "item"},
-                            {amount = 50, info = {}, name = "shotgun_full", price = 0, slot = 16, type = "item"},
-                            {amount = 2, info = {}, name = "pdkeys", price = 0, slot = 40, type = "item"},
-                            {amount = 50, info = {}, name = "handcuffs", price = 0, slot = 43, type = "item"},
-                            -- الدروع ومعدات القتال
-                            {amount = 50, info = {}, name = "armor", price = 0, slot = 17, type = "weapons"},
-                            {amount = 50, info = {}, name = "heavyarmor", price = 0, slot = 17, type = "weapons"},
-                            {amount = 50, info = {}, name = "ziptie", price = 0, slot = 18, type = "item"},
-                            {amount = 50, info = {}, name = "bandage", price = 0, slot = 19, type = "item"},
-                            {amount = 50, info = {}, name = "parachute", price = 0, slot = 20, type = "item"},
-                            {amount = 50, info = {}, name = "radio", price = 0, slot = 21, type = "item"},
-                            -- معدات السرقات
-                            {amount = 50, info = {}, name = "screwdriverset", price = 0, slot = 22, type = "item"},
-                            {amount = 50, info = {}, name = "cleaningkit", price = 0, slot = 23, type = "item"},
-                            {amount = 50, info = {}, name = "repairkit", price = 0, slot = 24, type = "item"},
-                            {amount = 50, info = {}, name = "gatecrack", price = 0, slot = 25, type = "item"},
-                            {amount = 50, info = {}, name = "electronickit", price = 0, slot = 26, type = "item"},
-                            {amount = 50, info = {}, name = "lockpick", price = 0, slot = 27, type = "item"},
-                            {amount = 50, info = {}, name = "diving_gear", price = 0, slot = 28, type = "item"},
-                            {amount = 50, info = {}, name = "binoculars", price = 0, slot = 29, type = "item"},
-                            {amount = 50, info = {}, name = "phone", price = 0, slot = 30, type = "item"},
-                            {amount = 50, info = {}, name = "advancedlockpick", price = 0, slot = 31, type = "item"},
-                            {amount = 50, info = {}, name = "burger-moneyshot", price = 0, slot = 43, type = "item"},
-                            -- الموارد
-                            {amount = 1000, info = {}, name = "aluminum", price = 0, slot = 33, type = "item"},
-                            {amount = 1000, info = {}, name = "iron", price = 0, slot = 34, type = "item"},
-                            {amount = 1000, info = {}, name = "steel", price = 0, slot = 35, type = "item"},
-                            {amount = 1000, info = {}, name = "copper", price = 0, slot = 36, type = "item"},
-                            {amount = 1000, info = {}, name = "rubber", price = 0, slot = 37, type = "item"},
-                            {amount = 1000, info = {}, name = "glass", price = 0, slot = 38, type = "item"},
-                            {amount = 50, info = {}, name = "seafooddrink", price = 0, slot = 40, type = "item"},
-                            {amount = 50, info = {}, name = "seafood_d", price = 0, slot = 41, type = "item"},
-                            {amount = 50, info = {}, name = "pistol_suppressor", price = 0, slot = 42, type = "item"}
-                        },
-                        label = "hunting",
-                        slots = 42
-                    })
-                ]])
-                wgn:Notify("success", "Triggers", "Police Armory Triggered!", 3000)
-            end
-        },
-        {
-            type = "button",
-            label = "Respect Setjob",
-            desc = "Enter job name (e.g., police, justice)",
-            onSelect = function()
-                wgn:HideUI()
-                KeyboardInput("Enter Job Name", "police", function(job)
-                    if job and job ~= "" then
-                        local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                         or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                         or "any"
-                        local injectCode = string.format([[
-                            TriggerServerEvent('Sectors:Server:UpdateJob', '%s')
-                        ]], job)
-                        MachoInjectResourceRaw(targetRes, injectCode)
-                        wgn:Notify("success", "Triggers", ("Job set to '%s'"):format(job), 3000)
-                    else
-                        wgn:Notify("error", "Triggers", "No job name entered!", 3000)
-                    end 
-                    wgn:ShowUI()
-                end, "typeable")
-            end
-        },
-            {
-        type = "button",
-        label = "Revive Player",
-        desc = "Enter player ID to revive",
-        onSelect = function()
-            wgn:HideUI()
-            KeyboardInput("Enter Player ID", "", function(id)
-                if id and tonumber(id) then
-                    local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                     or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                     or "any"
-                    local injectCode = string.format([[
-                        TriggerServerEvent('hospital:server:RevivePlayer', %s)
-                    ]], tonumber(id))
-                    MachoInjectResourceRaw(targetRes, injectCode)
-                    wgn:Notify("success", "Triggers", ("Player %s revived!"):format(id), 3000)
-                else
-                    wgn:Notify("error", "Triggers", "Invalid player ID!", 3000)
-                end
-                wgn:ShowUI()
-            end, "typeable")
-        end
-    },
-
-    -- 🔹 الزر الجديد: إحياء النفس
-    {
-        type = "button",
-        label = "Self Revive",
-        desc = "Revive yourself",
-        onSelect = function()
-            wgn:HideUI()
-            local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                             or GetResourceState("ox_lib") == "started" and "ox_lib"
-                             or "any"
-            MachoInjectResourceRaw(targetRes, [[
-                TriggerEvent('hospital:client:Revive')
-            ]])
-            wgn:Notify("success", "Triggers", "You have been revived!", 3000)
-            wgn:ShowUI()
-        end
-    },
-    -- 🔹 إحياء لاعب آخر (Server Event)
-{
-    type = "button",
-    label = "Respect Revive Player",
-    desc = "Enter player ID to revive",
-    onSelect = function()
-        wgn:HideUI()
-        KeyboardInput("Enter Player ID", "", function(id)
-            if id and tonumber(id) then
-                local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                 or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                 or "any"
-                local injectCode = string.format([[
-                    TriggerServerEvent("RespectEMS:triggers:client:revivePlayer", %s, false, true)
-                ]], tonumber(id))
-                MachoInjectResourceRaw(targetRes, injectCode)
-                wgn:Notify("success", "Triggers", ("Player %s revived via RespectEMS!"):format(id), 3000)
-            else
-                wgn:Notify("error", "Triggers", "Invalid player ID!", 3000)
-            end
-            wgn:ShowUI()
-        end, "typeable")
-    end
-},
-
--- 🔹 إحياء النفس (Client Event)
-{
-    type = "button",
-    label = "Respect Self Revive",
-    desc = "Revive yourself",
-    onSelect = function()
-        wgn:HideUI()
-        local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                         or GetResourceState("ox_lib") == "started" and "ox_lib"
-                         or "any"
-        MachoInjectResourceRaw(targetRes, [[
-            TriggerEvent("RespectEMS:triggers:client:revivePlayer")
-        ]])
-        wgn:Notify("success", "Triggers", "You have been revived via RespectEMS!", 3000)
-        wgn:ShowUI()
-    end
-}
-}
-    }
-},
         {
             icon = "",
             label = "Teleports",
@@ -11790,28 +11547,29 @@ function wgn:BuildDefaultMenu()
                                 print("Set Menu Position X to: " .. value)
                             end
                         },
-                        {
-                            type = "slider-checkbox",
-                            label = "Menu Positioning (Y)",
-                            desc = "Precise Y-Axis menu positioning.",
-                            value = MenuPosition.y or 50,
-                            min = 0,
-                            max = 100,
-                            step = 1,
-                            onSelect = function(value)
-                                MenuPosition.y = value
-                                wgn:SendMessage({
-                                    action = "updatePositionPrecise",
-                                    position = MenuPosition
-                                })
-                                print("Set Menu Position Y to: " .. value)
-                            end  -- ✅ الفاصلة هنا
-                        },  -- ✅ فاصلة بعد إغلاق الجدول
-}
-},
-}
+{
+    type = "slider-checkbox",
+    label = "Menu Positioning (Y)",
+    desc = "Precise Y-Axis menu positioning.",
+    value = MenuPosition.y or 50,
+    min = 0,
+    max = 100,
+    step = 1,
+    onSelect = function(value)
+        MenuPosition.y = value
+        wgn:SendMessage({
+            action = "updatePositionPrecise",
+            position = MenuPosition
+        })
+        print("Set Menu Position Y to: " .. value)
+    end
 },
 
+}
+},
+}
+},
+}
 
 
     CurrentMenu = ActiveMenu
