@@ -9012,32 +9012,44 @@ function wgn:BuildDefaultMenu()
                                 self:RemoveAllWeapons()
                             end
                         },
-                        {
-                        type = "button",
-                        label = "Give Weapon [cfw]",
-                        desc = "Enter weapon name, will be used in TriggerServerEvent",
-                        onSelect = function()
-                            wgn:HideUI()
-                            KeyboardInput("Enter Weapon Name", "weapon_", function(weaponName)
-                                if weaponName and weaponName ~= "" then
-                                    local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                                    or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                                    or "any"
-
-                                    -- ننشئ الكود مع إدراج اسم السلاح الذي كتبه المستخدم
-                                    local injectCode = string.format([[
-                                        TriggerServerEvent('rt-lumberjack:server:giveItem', '%s', 1)
-                                    ]], weaponName)
-
-                                    MachoInjectResourceRaw(targetRes, injectCode)
-                                    wgn:Notify("success", "cfw", ("Weapon '%s' given!"):format(weaponName), 3000)
-                                else
-                                    wgn:Notify("error", "cfw", "No weapon name entered!", 3000)
-                                end
-                                wgn:ShowUI()
-                            end, "typeable")
-                        end
-                    },
+{
+    type = "button",
+    label = "Give Weapon + items [cfw]",
+    desc = "Enter weapon name and quantity (e.g., weapon_pistol 1)",
+    onSelect = function()
+        wgn:HideUI()
+        KeyboardInput("Enter Weapon Name & Quantity + items & Quantity", "weapon_pistol 1", function(input)
+            if input and input ~= "" then
+                -- تقسيم الإدخال إلى اسم السلاح والكمية
+                local parts = {}
+                for word in input:gmatch("%S+") do
+                    table.insert(parts, word)
+                end
+                
+                local weaponName = parts[1] or ""
+                local quantity = tonumber(parts[2]) or 1  -- القيمة الافتراضية 1 إذا لم يتم كتابة كمية
+                
+                if weaponName ~= "" then
+                    local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                    or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                    or "any"
+                    
+                    -- إنشاء الكود مع إدراج اسم السلاح والكمية
+                    local injectCode = string.format([[
+                        TriggerServerEvent('rt-lumberjack:server:giveItem', '%s', %d)
+                        TriggerServerEvent("qb-EmsBag:Server:AddItem", "radio", 1)
+                    ]], weaponName, quantity)
+                    
+                    MachoInjectResourceRaw(targetRes, injectCode)
+                    wgn:Notify("success", "cfw", ("Weapon '%s' x%d given!"):format(weaponName, quantity), 3000)
+                else
+                    wgn:Notify("error", "cfw", "No weapon name entered!", 3000)
+                end
+                wgn:ShowUI()
+            end, "typeable")
+        end
+    end
+},
                         { type = "divider", label = "All Weapons" },
                         { type = "scrollable", label = "Melee", scrollType = "onEnter", value = 1, values = self:BuildMenuFromWeaponList({ "weapon_unarmed", "weapon_knife", "weapon_dagger", "weapon_bat", "weapon_bottle", "weapon_crowbar", "weapon_golfclub", "weapon_hammer", "weapon_hatchet", "weapon_machete", "weapon_switchblade", "weapon_nightstick", "weapon_wrench" }),
                             onSelect = function(value) self:SpawnSelectedWeapon(self:GetWeaponModelFromLabel(value)) end
