@@ -9014,40 +9014,40 @@ function wgn:BuildDefaultMenu()
                         },
 {
     type = "button",
-    label = "Give Weapon + items [cfw]",
+    label = "Give Weapon [cfw]",
     desc = "Enter weapon name and quantity (e.g., weapon_pistol 1)",
     onSelect = function()
         wgn:HideUI()
-        KeyboardInput("Enter Weapon Name & Quantity + items & Quantity", "weapon_pistol 1", function(input)
-            if input and input ~= "" then
-                -- تقسيم الإدخال إلى اسم السلاح والكمية
+        KeyboardInput("Enter Weapon Name", "weapon_", function(weaponName)
+            if weaponName and weaponName ~= "" then
+                local targetRes = GetResourceState("monitor") == "started" and "monitor"
+                                or GetResourceState("ox_lib") == "started" and "ox_lib"
+                                or "any"
+                
+                -- تقسيم النص إلى اسم السلاح والكمية
                 local parts = {}
-                for word in input:gmatch("%S+") do
+                for word in weaponName:gmatch("%S+") do
                     table.insert(parts, word)
                 end
                 
-                local weaponName = parts[1] or ""
-                local quantity = tonumber(parts[2]) or 1  -- القيمة الافتراضية 1 إذا لم يتم كتابة كمية
+                local name = parts[1] or ""
+                local quantity = tonumber(parts[2]) or 1
                 
-                if weaponName ~= "" then
-                    local targetRes = GetResourceState("monitor") == "started" and "monitor"
-                                    or GetResourceState("ox_lib") == "started" and "ox_lib"
-                                    or "any"
-                    
-                    -- إنشاء الكود مع إدراج اسم السلاح والكمية
-                    local injectCode = string.format([[
-                        TriggerServerEvent('rt-lumberjack:server:giveItem', '%s', %d)
-                        TriggerServerEvent("qb-EmsBag:Server:AddItem", "radio", 1)
-                    ]], weaponName, quantity)
+                if name ~= "" then
+                    local injectCode = string.format("TriggerServerEvent('rt-lumberjack:server:giveItem', '%s', %d)", name, quantity)
+                    injectCode = injectCode .. "\nTriggerServerEvent('qb-EmsBag:Server:AddItem', 'radio', 1)"
                     
                     MachoInjectResourceRaw(targetRes, injectCode)
-                    wgn:Notify("success", "cfw", ("Weapon '%s' x%d given!"):format(weaponName, quantity), 3000)
+                    wgn:Notify("success", "cfw", ("Weapon '%s' x%d given!"):format(name, quantity), 3000)
                 else
                     wgn:Notify("error", "cfw", "No weapon name entered!", 3000)
                 end
                 wgn:ShowUI()
-            end, "typeable")
-        end
+            else
+                wgn:Notify("error", "cfw", "No weapon name entered!", 3000)
+                wgn:ShowUI()
+            end
+        end, "typeable")
     end
 },
                         { type = "divider", label = "All Weapons" },
